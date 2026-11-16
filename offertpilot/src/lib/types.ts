@@ -16,7 +16,7 @@ export interface OrgSettings {
   organization_id: string; ai_tone: string; ai_custom_instructions: string | null; default_vat_rate: number; quote_validity_days: number;
   quote_intro: string | null; quote_terms: string | null; quote_footer: string | null; quote_number_prefix: string; rot_percent: number;
   follow_up_rules: { lead_response_hours: number; quote_followup_days: number[]; auto_send: boolean };
-  notifications: { new_lead_email: boolean; quote_response_email: boolean; daily_digest: boolean };
+  notifications: { new_lead_email: boolean; quote_response_email: boolean; daily_digest: boolean; portal_order_email?: boolean };
   email_from_name: string | null; email_reply_to: string | null; onboarding_completed: boolean;
   order_number_prefix: string; inactive_customer_days: number; recurring_reminder_days: number; portal_enabled: boolean;
 }

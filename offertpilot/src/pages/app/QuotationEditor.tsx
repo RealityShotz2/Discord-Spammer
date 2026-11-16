@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { Badge, EmptyState, Skeleton, Switch } from "@/components/ui/misc";
 import { Dialog } from "@/components/ui/dialog";
+import { useConfirm } from "@/components/ui/confirm";
 
 type Item = QuotationItem;
 const VAT_RATES = [25, 12, 6, 0];
@@ -38,6 +39,7 @@ function NumInput({ value, onCommit, disabled, placeholder, className, ariaLabel
 export default function QuotationEditor() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const ask = useConfirm();
   const { isAdmin, settings, usage } = useOrg();
   const invalidate = useInvalidate();
   const services = useServices();
@@ -332,7 +334,7 @@ export default function QuotationEditor() {
             )}
             {quote.status === "approved" && <Button variant="ghost" onClick={() => rpc("mark_quotation_sent", "mark", "Markerad som skickad – uppföljningar är schemalagda")} loading={busy === "mark"}><Check />Markera som skickad manuellt</Button>}
             {editable && <Button variant="ghost" className="text-destructive" onClick={async () => {
-              if (!confirm("Radera utkastet?")) return;
+              if (!(await ask({ title: "Radera utkastet?", description: "Offertutkastet tas bort permanent." }))) return;
               const { error } = await supabase.from("quotations").delete().eq("id", quote.id);
               if (error) return toast.error(errorMessage(error));
               toast.success("Utkastet raderades");

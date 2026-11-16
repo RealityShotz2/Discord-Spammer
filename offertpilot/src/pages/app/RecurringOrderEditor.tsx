@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { Badge, EmptyState, Skeleton } from "@/components/ui/misc";
 import { CatalogPicker } from "@/components/business/CatalogPicker";
+import { useConfirm } from "@/components/ui/confirm";
 
 const today = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm" }).format(new Date());
 type Draft = Omit<RecurringItem, "id" | "recurring_order_id" | "organization_id"> & { id?: string };
@@ -30,6 +31,7 @@ export default function RecurringOrderEditor() {
   const isNew = id === "ny";
   const [params] = useSearchParams();
   const navigate = useNavigate();
+  const ask = useConfirm();
   const { org } = useOrg();
   const invalidate = useInvalidate();
   const q = useRecurringOrder(id);
@@ -67,42 +69,26 @@ export default function RecurringOrderEditor() {
       delivery_address: f.delivery_address || null, customer_reference: f.customer_reference || null, notes: f.notes || null,
     };
     try {
-      let rid = r?.id;
-      if (isNew) {
-        const { data, error } = await supabase.from("recurring_orders").insert({ ...row, organization_id: org!.id, customer_id: f.customer_id }).select("id").single();
-        if (error) throw error;
-        rid = data.id;
-      } else {
-        const { error } = await supabase.from("recurring_orders").update(row).eq("id", rid!);
-        if (error) throw error;
-      }
-      // Rader: ersätt hela uppsättningen (påverkar aldrig redan skapade order)
-      const keep = items.filter((i) => i.id).map((i) => i.id!);
-      if (!isNew) {
-        const del = supabase.from("recurring_order_items").delete().eq("recurring_order_id", rid!);
-        const { error } = keep.length ? await del.not("id", "in", `(${keep.join(",")})`) : await del;
-        if (error) throw error;
-      }
-      for (const [i, it] of items.entries()) {
-        const data = { price_list_item_id: it.price_list_item_id, sku: it.sku, description: it.description, quantity: it.quantity, unit: it.unit, unit_price: it.price_list_item_id ? null : it.unit_price, vat_rate: it.vat_rate, sort: i + 1 };
-        const { error } = it.id ? await supabase.from("recurring_order_items").update(data).eq("id", it.id)
-          : await supabase.from("recurring_order_items").insert({ ...data, organization_id: org!.id, recurring_order_id: rid });
-        if (error) throw error;
-      }
+      // Schema och rader sparas i ett enda anrop (en transaktion) – aldrig halvsparat
+      const { data: rid, error } = await supabase.rpc("save_recurring_order", { p: {
+        ...row, id: r?.id ?? null, organization_id: org!.id, customer_id: f.customer_id,
+        items: items.map((it) => ({ price_list_item_id: it.price_list_item_id, sku: it.sku, description: it.description, quantity: it.quantity, unit: it.unit, unit_price: it.unit_price, vat_rate: it.vat_rate })),
+      } });
+      if (error) throw error;
       toast.success(isNew ? "Den återkommande beställningen är skapad" : "Sparat");
       invalidate("recurring", "recurring_order", "dashboard", "business");
       if (isNew) navigate(`/app/bestallningar/aterkommande/${rid}`, { replace: true });
     } catch (e) { toast.error(errorMessage(e)); } finally { setBusy(false); }
   };
   const setStatus = async (status: "active" | "paused" | "ended") => {
-    if (status === "ended" && !confirm("Avsluta den återkommande beställningen? Inga fler order skapas.")) return;
+    if (status === "ended" && !(await ask({ title: "Avsluta den återkommande beställningen?", description: "Inga fler order skapas. Order som redan finns påverkas inte.", confirmLabel: "Avsluta" }))) return;
     const { error } = await supabase.from("recurring_orders").update({ status }).eq("id", r!.id);
     if (error) return toast.error(errorMessage(error));
     toast.success(status === "paused" ? "Pausad – inga order skapas förrän du återupptar" : status === "active" ? "Återupptagen" : "Avslutad");
     invalidate("recurring", "recurring_order", "business");
   };
   const remove = async () => {
-    if (!confirm("Radera? Order som redan skapats finns kvar.")) return;
+    if (!(await ask({ title: "Radera den återkommande beställningen?", description: "Order som redan skapats finns kvar." }))) return;
     const { error } = await supabase.from("recurring_orders").delete().eq("id", r!.id);
     if (error) return toast.error(errorMessage(error));
     invalidate("recurring");

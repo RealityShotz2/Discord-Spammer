@@ -139,7 +139,8 @@ select throws_ok($$ insert into public.order_items (organization_id, order_id, d
 -- ---------------------------------------------------------------- återkommande order
 select pg_temp.act_as('a0000000-0000-0000-0000-000000000001');
 insert into public.recurring_orders (organization_id, customer_id, title, frequency, weekdays, start_date, lead_days)
-  select org_a, fisk, 'Räkor varje måndag', 'weekly', array[1]::smallint[], public.stockholm_today(), 7 from ids, c;
+  -- Start i morgon: då ligger exakt en måndag inom 7 dagars framförhållning, oavsett vilken veckodag testet körs
+  select org_a, fisk, 'Räkor varje måndag', 'weekly', array[1]::smallint[], public.stockholm_today() + 1, 7 from ids, c;
 insert into public.recurring_order_items (organization_id, recurring_order_id, price_list_item_id, description, quantity, unit)
   select org_a, (select id from public.recurring_orders), (select item_id from public.customer_price_catalog((select fisk from c)) where sku = 'RAK-1'),
          'Packning räkor', 500, 'kg' from ids;
@@ -199,6 +200,45 @@ select throws_ok($$ select public.portal_create_order((select fisk from c),
   jsonb_build_array(jsonb_build_object('item_id', gen_random_uuid(), 'quantity', 1))) $$, '22023', null, 'okänd artikel avvisas');
 select throws_ok($$ select public.portal_order_document((select fisk from c), (select id from a_order)) $$, 'P0002', null,
   'portalkunden kan inte hämta dokument för utkast');
+
+select ok((select public.portal_order_document((select fisk from c), ((o ->> 'id')::uuid)) ?& array['footer', 'branding']
+             from jsonb_array_elements(public.portal_orders((select fisk from c))) o where o ->> 'source' = 'portal'),
+  'portalens orderunderlag innehåller sidfot och profilering');
+select throws_ok($$ select public.save_recurring_order(jsonb_build_object('organization_id', (select org_a from ids), 'customer_id', (select fisk from c),
+  'title', 'Intrång', 'frequency', 'daily', 'start_date', '2027-01-01', 'items', jsonb_build_array(jsonb_build_object('description', 'x', 'quantity', 1)))) $$,
+  '42501', null, 'portalkunden kan inte skapa återkommande beställningar');
+
+-- ---------------------------------------------------------------- atomär sparning av återkommande beställning
+select pg_temp.act_as('a0000000-0000-0000-0000-000000000001');
+create temp table saved as select public.save_recurring_order(jsonb_build_object(
+  'organization_id', (select org_a from ids), 'customer_id', (select rest from c), 'title', 'Lax varannan vecka', 'frequency', 'weekly',
+  'interval_count', 2, 'weekdays', jsonb_build_array(4, 2), 'start_date', '2027-01-04', 'lead_days', 3,
+  'items', jsonb_build_array(
+    jsonb_build_object('price_list_item_id', (select item_id from public.customer_price_catalog((select rest from c)) where sku = 'RAK-1'),
+      'sku', 'RAK-1', 'description', 'Packning räkor', 'quantity', 250.5, 'unit', 'kg', 'unit_price', 1, 'vat_rate', 12),
+    jsonb_build_object('description', 'Frakt', 'quantity', 1, 'unit', 'st', 'unit_price', 450, 'vat_rate', 25)))) as id;
+grant select on saved to authenticated;
+select is((select weekdays from public.recurring_orders where id = (select id from saved)), array[2, 4]::smallint[], 'schema och veckodagar sparas i ett anrop');
+select is((select count(*)::int from public.recurring_order_items where recurring_order_id = (select id from saved)), 2, 'raderna sparas tillsammans med schemat');
+select is((select unit_price from public.recurring_order_items where recurring_order_id = (select id from saved) and sku = 'RAK-1'), null,
+  'rad från prislistan sparar inget eget pris – avtalspriset hämtas när ordern skapas');
+select throws_ok($$ select public.save_recurring_order(jsonb_build_object('id', (select id from saved), 'title', 'Trasig', 'frequency', 'weekly',
+  'weekdays', jsonb_build_array(1), 'start_date', '2027-01-04',
+  'items', jsonb_build_array(jsonb_build_object('description', 'Ok', 'quantity', 1), jsonb_build_object('description', 'Fel', 'quantity', -5)))) $$,
+  '23514', null, 'en ogiltig rad stoppar hela sparningen');
+select is((select title from public.recurring_orders where id = (select id from saved)), 'Lax varannan vecka', 'misslyckad sparning ändrar inte schemat');
+select is((select count(*)::int from public.recurring_order_items where recurring_order_id = (select id from saved)), 2, 'misslyckad sparning lämnar raderna orörda');
+select lives_ok($$ select public.save_recurring_order(jsonb_build_object('id', (select id from saved), 'title', 'Lax varje vecka', 'frequency', 'weekly',
+  'interval_count', 1, 'weekdays', jsonb_build_array(1), 'start_date', '2027-01-04',
+  'items', jsonb_build_array(jsonb_build_object('description', 'Frakt', 'quantity', 2, 'unit', 'st', 'unit_price', 450)))) $$, 'uppdatering ersätter raderna');
+select is((select count(*)::int from public.recurring_order_items where recurring_order_id = (select id from saved)), 1, 'gamla rader ersätts');
+select throws_ok($$ select public.save_recurring_order(jsonb_build_object('id', (select id from saved), 'title', 'Tom', 'frequency', 'daily',
+  'start_date', '2027-01-04', 'items', '[]'::jsonb)) $$, '22023', null, 'en återkommande beställning utan rader avvisas');
+select pg_temp.act_as('b0000000-0000-0000-0000-000000000001');
+select throws_ok($$ select public.save_recurring_order(jsonb_build_object('id', (select id from saved), 'title', 'Kapad', 'frequency', 'daily',
+  'start_date', '2027-01-04', 'items', jsonb_build_array(jsonb_build_object('description', 'x', 'quantity', 1)))) $$,
+  'P0002', null, 'annat företag kan inte ändra en återkommande beställning');
+select pg_temp.act_as('c0000000-0000-0000-0000-000000000001');
 
 select pg_temp.act_as('a0000000-0000-0000-0000-000000000001');
 update public.customer_portal_users set disabled_at = now() where email = 'inkop@fiskhandel.se';

@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ChevronDown, Loader2, Download, LogOut, Mail, Minus, Package, Phone, Plus, Repeat, Search, ShoppingCart, Tags } from "lucide-react";
 import { supabase, supabaseConfigured } from "@/lib/supabase";
-import { errorMessage } from "@/lib/api";
+import { callFunction, errorMessage } from "@/lib/api";
 import { ORDER_STATUS } from "@/lib/labels";
 import type { OrderStatus } from "@/lib/types";
 import { formatNumber, formatSEK } from "@shared/pricing.ts";
@@ -29,6 +29,8 @@ interface PortalOrder {
 
 const FullPageLoader = () => <div className="grid min-h-[60vh] place-items-center" role="status" aria-label="Laddar"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>;
 const today = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm" }).format(new Date());
+/** Mejlar leverantören om den nya beställningen. Ordern är redan sparad, så ett fel här stör inte kunden. */
+const notifySupplier = (customerId: string, orderId: string) => { callFunction("portal-order-notify", { customer_id: customerId, order_id: orderId }).catch(() => {}); };
 const parseQty = (s: string) => Number(s.replace(/\s/g, "").replace(",", "."));
 
 /** Inbjudningslänken från mejlet: skicka vidare till registreringen i portalläge. */
@@ -73,9 +75,10 @@ function OrderTab({ access, catalog, onOrdered }: { access: Access; catalog: Cat
         requested_delivery_date: delivery || null, customer_reference: reference || null, notes: notes || null,
       });
       if (error) throw error;
-      return data as { number: string };
+      return data as { id: string; number: string };
     },
     onSuccess: (r) => {
+      notifySupplier(access.customer_id, r.id);
       toast.success(`Tack! Beställning ${r.number} är skickad till ${access.organization_name} för bekräftelse.`);
       setCart({}); setDelivery(""); setReference(""); setNotes("");
       qc.invalidateQueries({ queryKey: ["portal-orders"] });
@@ -155,7 +158,8 @@ function OrdersTab({ access }: { access: Access }) {
     const { data, error } = await supabase.rpc("portal_reorder", { cust: access.customer_id, source_order: o.id });
     setBusy(null);
     if (error) return toast.error(errorMessage(error));
-    const r = data as { number: string; skipped: number };
+    const r = data as { id: string; number: string; skipped: number };
+    notifySupplier(access.customer_id, r.id);
     toast.success(`Beställning ${r.number} är skickad för bekräftelse${r.skipped ? ` (${r.skipped} rad${r.skipped > 1 ? "er" : ""} finns inte längre i prislistan)` : ""}.`);
     qc.invalidateQueries({ queryKey: ["portal-orders"] });
   };
@@ -165,7 +169,7 @@ function OrdersTab({ access }: { access: Access }) {
       const { data, error } = await supabase.rpc("portal_order_document", { cust: access.customer_id, oid: o.id });
       if (error) throw error;
       const [{ orderToPdf }, { renderQuotePdf }] = await Promise.all([import("@shared/order-data.ts"), import("@shared/quote-pdf.ts")]);
-      downloadBlob(await renderQuotePdf(orderToPdf(data, { useBranding: false })) as BlobPart, `Orderbekraftelse-${o.number}.pdf`, "application/pdf");
+      downloadBlob(await renderQuotePdf(orderToPdf(data, { footer: (data as { footer?: string | null }).footer ?? null, useBranding: !!(data as { branding?: boolean }).branding })) as BlobPart, `Orderbekraftelse-${o.number}.pdf`, "application/pdf");
     } catch (e) { toast.error(errorMessage(e)); } finally { setBusy(null); }
   };
   if (orders.isLoading) return <div className="space-y-2">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-20 rounded-2xl" />)}</div>;

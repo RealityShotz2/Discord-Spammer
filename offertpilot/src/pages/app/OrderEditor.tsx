@@ -17,6 +17,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { Badge, EmptyState, Skeleton } from "@/components/ui/misc";
 import { Dialog } from "@/components/ui/dialog";
 import { CatalogPicker } from "@/components/business/CatalogPicker";
+import { useConfirm } from "@/components/ui/confirm";
 
 const parseNum = (s: string) => (s.trim() === "" ? null : Number(s.replace(/\s/g, "").replace(",", ".")));
 const ACTION: Partial<Record<OrderStatus, { label: string; icon: typeof CheckCircle2; variant: "brand" | "outline" | "ghost" }>> = {
@@ -39,6 +40,7 @@ function NumCell({ value, onCommit, disabled, label, placeholder, invalid }: { v
 export default function OrderEditor() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const ask = useConfirm();
   const { settings } = useOrg();
   const invalidate = useInvalidate();
   const q = useOrder(id);
@@ -46,6 +48,7 @@ export default function OrderEditor() {
   const [busy, setBusy] = useState<string | null>(null);
   const [statusDialog, setStatusDialog] = useState<OrderStatus | null>(null);
   const [note, setNote] = useState("");
+  const [mailCustomer, setMailCustomer] = useState(true);
   useEffect(() => { if (q.data) setItems(q.data.items); }, [q.data]);
   const order = q.data?.order;
   const catalog = useCatalog(order?.customer_id);
@@ -56,6 +59,7 @@ export default function OrderEditor() {
   const editable = order.status === "draft" || order.status === "pending_approval";
   const refresh = () => invalidate("order", "orders", "dashboard", "business", "tasks", "tasks-due-count");
   const missing = items.some((i) => i.unit_price === null);
+  const canMail = !!(order.customers?.email || order.contact_id);
 
   const saveOrder = async (patch: Record<string, unknown>) => {
     const { error } = await supabase.from("orders").update(patch).eq("id", order.id);
@@ -74,11 +78,13 @@ export default function OrderEditor() {
   const changeStatus = async (s: OrderStatus) => {
     setBusy(s);
     const { error } = await supabase.rpc("set_order_status", { oid: order.id, new_status: s, note: note || null });
-    setBusy(null);
-    if (error) return toast.error(errorMessage(error));
+    if (error) { setBusy(null); return toast.error(errorMessage(error)); }
     setStatusDialog(null); setNote("");
     toast.success(`Ordern är nu: ${ORDER_STATUS[s].label.toLowerCase()}`);
     refresh();
+    // Bekräftelsen mejlas bara om du har valt det i dialogen
+    if (s === "confirmed" && mailCustomer && canMail) await send();
+    setBusy(null);
   };
   const pdf = async () => {
     setBusy("pdf");
@@ -125,7 +131,7 @@ export default function OrderEditor() {
           {["confirmed", "in_progress", "delivered"].includes(order.status) && <Button variant="outline" onClick={send} loading={busy === "send"}><Send />Skicka bekräftelse</Button>}
           {transitions.filter((s) => ["confirmed", "delivered", "in_progress"].includes(s)).map((s) => {
             const a = ACTION[s]!;
-            return <Button key={s} variant={a.variant} onClick={() => s === "confirmed" ? changeStatus(s) : setStatusDialog(s)} loading={busy === s} disabled={s === "confirmed" && missing} title={s === "confirmed" && missing ? "Fyll i alla priser först" : undefined}><a.icon />{a.label}</Button>;
+            return <Button key={s} variant={a.variant} onClick={() => setStatusDialog(s)} loading={busy === s} disabled={s === "confirmed" && missing} title={s === "confirmed" && missing ? "Fyll i alla priser först" : undefined}><a.icon />{a.label}</Button>;
           })}
         </div>
       </div>
@@ -215,7 +221,7 @@ export default function OrderEditor() {
             <Button variant="ghost" onClick={duplicate}><Copy />Duplicera order</Button>
             {transitions.filter((s) => ["pending_approval", "draft", "cancelled"].includes(s)).map((s) => { const a = ACTION[s]!; return <Button key={s} variant="ghost" className={s === "cancelled" ? "text-destructive" : undefined} onClick={() => setStatusDialog(s)}><a.icon />{a.label}</Button>; })}
             {order.status === "draft" && <Button variant="ghost" className="text-destructive" onClick={async () => {
-              if (!confirm("Radera utkastet?")) return;
+              if (!(await ask({ title: "Radera utkastet?", description: "Orderutkastet tas bort permanent." }))) return;
               const { error } = await supabase.from("orders").delete().eq("id", order.id);
               if (error) return toast.error(errorMessage(error));
               refresh(); navigate("/app/bestallningar");
@@ -226,7 +232,15 @@ export default function OrderEditor() {
 
       <Dialog open={!!statusDialog} onOpenChange={(o) => !o && setStatusDialog(null)} title={statusDialog ? ACTION[statusDialog]?.label ?? "" : ""} description="Ändringen sparas i orderhistoriken."
         footer={<><Button variant="ghost" onClick={() => setStatusDialog(null)}>Avbryt</Button><Button variant={statusDialog === "cancelled" ? "destructive" : "brand"} onClick={() => statusDialog && changeStatus(statusDialog)} loading={!!busy}>Bekräfta</Button></>}>
-        <Field label="Kommentar (valfritt)"><Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder={statusDialog === "cancelled" ? "Kunden avbokade" : "Levererad till lastkaj 3"} /></Field>
+        <div className="space-y-4">
+          {statusDialog === "confirmed" && (
+            <label className={cn("flex items-start gap-3 rounded-xl border bg-muted/30 p-3.5 text-sm", !canMail && "opacity-60")}>
+              <input type="checkbox" className="mt-0.5 size-4 rounded accent-[hsl(var(--brand))]" checked={mailCustomer && canMail} disabled={!canMail} onChange={(e) => setMailCustomer(e.target.checked)} />
+              <span><span className="font-medium">Mejla orderbekräftelsen till kunden</span><span className="block text-xs text-muted-foreground">{canMail ? `Skickas som PDF till ${order.customers?.email ?? "kundens kontaktperson"} när du bekräftar.` : "Kunden saknar e-postadress. Ladda ner PDF:en och skicka den själv."}</span></span>
+            </label>
+          )}
+          <Field label="Kommentar (valfritt)"><Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder={statusDialog === "cancelled" ? "Kunden avbokade" : statusDialog === "confirmed" ? "Bekräftad per telefon" : "Levererad till lastkaj 3"} /></Field>
+        </div>
       </Dialog>
     </div>
   );

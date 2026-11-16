@@ -36,6 +36,12 @@ Ett **tillägg** till Offertfabriken för företag som säljer till fasta priser
 - **Kundportalen** har en egen roll: portalanvändare är *inte* medlemmar i företaget och har ingen direkt åtkomst till tabellerna. Allt går via `SECURITY DEFINER`-funktioner (`portal_*`) som kontrollerar `customer_portal_users` (inbjudan accepterad, inte avstängd, portalen påslagen, funktionen ingår i planen). Kunden ser aldrig utkast, interna anteckningar eller andra kunders data. Portalorder prissätts på servern (klientens priser ignoreras) och begränsas till 20 per timme och 100 rader.
 - Inbjudningar kopplas bara till en användare vars e-post är **bekräftad** och matchar inbjudan.
 
+## Aviseringar och sparning
+
+- **Portalorder:** företaget får ett mejl (till företagets adress, annars administratörerna) så fort en kund beställer i portalen. Utöver det skapas uppgiften under Uppföljning.
+- **Orderbekräftelse:** när en order bekräftas visas en dialog där "Mejla orderbekräftelsen till kunden" är förvalt. Inget skickas utan det valet.
+- **Återkommande beställningar** sparas med `save_recurring_order()` – schema och rader i en transaktion, så att ett avbrott aldrig lämnar ett halvsparat schema.
+
 ## Dagligt jobb
 
 `pg_cron`-jobbet `offertfabriken-dagligt` kör `run_daily_jobs()` kl. 04:15 UTC. Det förlänger eller avslutar avtal, skapar påminnelser om avtal som löper ut och inaktiva kunder, och förbereder återkommande order. Samma logik (`refresh_business`) körs också när översikten eller beställningssidan öppnas, så att allt är aktuellt även utan cron.
@@ -46,13 +52,13 @@ Migrationer: `20261110000001_business_enums.sql`, `…02_business_core.sql`, `�
 
 Viktiga funktioner: `price_catalog_for(cust)` (kundlista > avtalslista > standardlista), `effective_unit_price(item, qty)`, `set_order_status`, `duplicate_order`, `order_from_quotation`, `duplicate_price_list`, `generate_recurring_orders`, `refresh_business`, `business_stats`, `portal_access`, `portal_catalog`, `portal_orders`, `portal_create_order`, `portal_reorder`, `portal_order_document`.
 
-Edge functions: `send-order` (orderbekräftelse som PDF via e-post) och `portal-invite` (inbjudan till kundportalen). `ai` har fått uppgiften `order_draft`.
+Edge functions: `send-order` (orderbekräftelse som PDF via e-post), `portal-invite` (inbjudan till kundportalen) och `portal-order-notify` (mejl till företaget när en kund beställt i portalen, högst en gång per order, kan stängas av under Aviseringar). `ai` har fått uppgiften `order_draft`.
 
 ## Tester
 
 | Test | Antal | Täcker |
 |---|---|---|
-| `supabase/tests/business.test.sql` | 74 | Kundnummer, prisbild och prioritet, mängdrabatt, behörigheter, summor/moms, låsning, historik, isolering, återkommande order (idempotens, månadsslut), avtalspåminnelser, portalisolering och manipulering |
+| `supabase/tests/business.test.sql` | 86 | Kundnummer, prisbild och prioritet, mängdrabatt, behörigheter, summor/moms, låsning, historik, isolering, återkommande order (idempotens, månadsslut), avtalspåminnelser, portalisolering och manipulering |
 | `src/business.test.ts` | 14 | Schemaregler (intervall, månadsslut, skottår, sommartid), mängdrabatt, AI-order utan påhittade priser, omflyttning till kundlista, demoläge, PDF |
-| `scripts/e2e-business.mjs` | 41 | Hela flödet via API och edge functions, inkl. portal och isolering mellan företag |
+| `scripts/e2e-business.mjs` | 46 | Hela flödet via API och edge functions, inkl. portal och isolering mellan företag |
 | `scripts/e2e-business-ui.mjs` | 11 | Hela flödet i webbläsaren, inkl. kundportalen i mobilvy |

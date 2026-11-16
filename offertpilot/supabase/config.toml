@@ -456,3 +456,6 @@ import_map = "./functions/deno.json"
 
 [functions.portal-invite]
 import_map = "./functions/deno.json"
+
+[functions.portal-order-notify]
+import_map = "./functions/deno.json"

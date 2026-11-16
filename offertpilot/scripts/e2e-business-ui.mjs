@@ -79,6 +79,8 @@ await page.getByRole("button", { name: /Lägg till.*169/ }).click();
 await page.getByText(/94\s?640,00/).first().waitFor(); // 500 × 169 + 12 % moms
 log("Orderrad från prislistan med mängdrabatt – totalsumma inkl. moms stämmer");
 await page.getByRole("button", { name: "Bekräfta order" }).click();
+await page.getByText("Mejla orderbekräftelsen till kunden").waitFor();
+await page.getByRole("dialog").getByRole("button", { name: "Bekräfta", exact: true }).click();
 await page.getByText("Låst").waitFor();
 const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "PDF" }).click()]);
 if (!/Orderbekraftelse-ORD-\d+\.pdf/.test(download.suggestedFilename())) throw new Error("Fel PDF-namn: " + download.suggestedFilename());

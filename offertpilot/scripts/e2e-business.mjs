@@ -138,6 +138,10 @@ ok(pOrders.every((o) => o.status !== "draft" && !("notes_internal" in o)), "kund
 const { data: po, error: poErr } = await p.rpc("portal_create_order", { cust: cust.id, items: [{ item_id: custRak.item_id, quantity: 50, unit_price: 1 }], requested_delivery_date: null, customer_reference: "Portal-1", notes: null });
 const { data: poItems } = await a.from("order_items").select("unit_price").eq("order_id", po?.id);
 ok(!poErr && Number(poItems?.[0]?.unit_price) === 189, "portalorder prissätts på servern (kundens pris ignoreras)", poErr ?? poItems);
+const notify = await fn(p, "portal-order-notify", { customer_id: cust.id, order_id: po?.id });
+ok(notify.status === 200 && ("notified" in notify.body), "företaget aviseras om portalordern (eller demoläge utan e-post)", notify);
+const notifyOld = await fn(p, "portal-order-notify", { customer_id: cust.id, order_id: order.id });
+ok(notifyOld.status === 200 && notifyOld.body.notified === false, "avisering skickas bara för nya portalorder", notifyOld);
 const { data: poTask } = await a.from("follow_up_tasks").select("kind").eq("order_id", po?.id);
 ok(poTask?.[0]?.kind === "order_approval", "företaget får en uppgift att godkänna portalordern");
 const { data: re, error: reErr } = await p.rpc("portal_reorder", { cust: cust.id, source_order: order.id });
@@ -161,6 +165,16 @@ const { error: bOrderErr } = await b.from("orders").insert({ organization_id: or
 ok(!!bOrderErr, "annat företag kan inte skapa order på någon annans kund", bOrderErr);
 const bSend = await fn(b, "send-order", { order_id: order.id });
 ok(bSend.status === 404, "annat företag kan inte skicka någon annans orderbekräftelse", bSend);
+
+const bNotify = await fn(b, "portal-order-notify", { customer_id: cust.id, order_id: po?.id });
+ok(bNotify.status === 404, "utomstående kan inte trigga aviseringar för andras order", bNotify);
+const { data: savedRec, error: saveErr } = await a.rpc("save_recurring_order", { p: { organization_id: orgId, customer_id: cust.id, title: "Lax varje fredag", frequency: "weekly", interval_count: 1, weekdays: [5], start_date: "2027-01-01", lead_days: 2,
+  items: [{ price_list_item_id: custLax.item_id, sku: "LAX-1", description: "Laxfilé", quantity: 20, unit: "kg", vat_rate: 12 }] } });
+const { data: savedItems } = await a.from("recurring_order_items").select("id").eq("recurring_order_id", savedRec);
+ok(!saveErr && savedItems?.length === 1, "återkommande beställning sparas i ett anrop", saveErr);
+const { error: badSave } = await a.rpc("save_recurring_order", { p: { id: savedRec, title: "Trasig", frequency: "weekly", weekdays: [5], start_date: "2027-01-01", items: [{ description: "Fel", quantity: -1 }] } });
+const { data: afterBad } = await a.from("recurring_orders").select("title").eq("id", savedRec).single();
+ok(!!badSave && afterBad.title === "Lax varje fredag", "misslyckad sparning lämnar allt orört", badSave);
 
 // Inaktiverad portalåtkomst
 await a.from("customer_portal_users").update({ disabled_at: new Date().toISOString() }).eq("customer_id", cust.id);

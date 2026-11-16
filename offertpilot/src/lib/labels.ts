@@ -83,7 +83,7 @@ export const ORDER_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
 };
 Object.assign(ACTIVITY, {
   "order.created": "Order skapad", "order.status_changed": "Orderstatus ändrad", "order.duplicated": "Order duplicerad",
-  "order.confirmation_sent": "Orderbekräftelse skickad", "agreement.created": "Avtal skapat", "agreement.updated": "Avtal uppdaterat",
+  "order.confirmation_sent": "Orderbekräftelse skickad", "order.portal_notified": "Avisering om portalorder skickad", "agreement.created": "Avtal skapat", "agreement.updated": "Avtal uppdaterat",
   "portal.invited": "Bjöd in till kundportalen", "portal.disabled": "Portalåtkomst avstängd", "portal.enabled": "Portalåtkomst återställd",
   "ai.order_draft": "AI skapade orderutkast",
 });

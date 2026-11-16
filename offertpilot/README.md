@@ -20,7 +20,7 @@ Registrera → bekräfta e-post → konfigurera företag → lägg in tjänster 
 │  • Publikt formulär      │      │     godkännande, numrering, kvoter, GDPR)   │
 │  • Publik offertvy       │      │  Edge Functions (Deno)                      │
 └──────────────────────────┘      │   ai · send-quotation · send-message        │
-                                  │   send-order · portal-invite                │
+                                  │   send-order · portal-invite · portal-order-notify │
                                   │   public-inquiry · public-quote             │
                                   │   team-invite · billing · stripe-webhook    │
                                   └──────────┬───────────────┬──────────────────┘
@@ -80,9 +80,9 @@ Bekräftelsemejl och lösenordsåterställning hamnar lokalt i Mailpit: http://1
 ```bash
 npm run typecheck            # TypeScript
 npm test                     # Vitest: prisberäkning, offertmontering, scheman, mängdrabatt, AI-order, demoläge
-npx supabase test db         # pgTAP: 122 tester för RLS, roller, låsning, order, återkommande order, kundportal
+npx supabase test db         # pgTAP: 134 tester för RLS, roller, låsning, order, återkommande order, kundportal
 node scripts/e2e-api.mjs     # 29 API-kontroller mot lokala edge functions (offertflödet)
-node scripts/e2e-business.mjs  # 41 API-kontroller för prislistor, order, återkommande order, portal, AI-order
+node scripts/e2e-business.mjs  # 46 API-kontroller för prislistor, order, återkommande order, portal, AI-order
 node scripts/e2e-ui.mjs      # 15 steg i webbläsaren (Playwright) – hela offertresan
 node scripts/e2e-business-ui.mjs  # 11 steg i webbläsaren – affärssystemet inkl. kundportal i mobil
 ```

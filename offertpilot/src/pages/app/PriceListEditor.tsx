@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { Badge, EmptyState, Skeleton, Switch } from "@/components/ui/misc";
 import { Dialog } from "@/components/ui/dialog";
+import { useConfirm } from "@/components/ui/confirm";
 
 const parseNum = (s: string) => Number(s.replace(/\s/g, "").replace(",", "."));
 
@@ -76,6 +77,7 @@ function PriceInput({ value, onCommit, disabled, label }: { value: number; onCom
 export default function PriceListEditor() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const ask = useConfirm();
   const { isAdmin, settings } = useOrg();
   const invalidate = useInvalidate();
   const data = usePriceList(id);
@@ -193,7 +195,7 @@ export default function PriceListEditor() {
             <Field label="Giltig till"><Input type="date" disabled={!editable} defaultValue={list.valid_to ?? ""} onBlur={(e) => saveList({ valid_to: e.target.value || null })} /></Field>
             <label className="flex items-center justify-between text-sm"><span>Aktiv</span><Switch label="Aktiv" disabled={!editable} checked={list.active} onCheckedChange={(v) => saveList({ active: v })} /></label>
             {editable && !list.is_default && <Button variant="ghost" className="w-full text-destructive" onClick={async () => {
-              if (!confirm(`Radera prislistan ${list.name}? Befintliga order påverkas inte.`)) return;
+              if (!(await ask({ title: `Radera prislistan ${list.name}?`, description: "Befintliga order behåller sina priser och påverkas inte." }))) return;
               const { error } = await supabase.from("price_lists").delete().eq("id", list.id);
               if (error) return toast.error(errorMessage(error));
               invalidate("price_lists", "catalog");
