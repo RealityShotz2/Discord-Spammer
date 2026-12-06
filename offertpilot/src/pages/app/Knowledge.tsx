@@ -14,6 +14,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { Badge, EmptyState, PageHeader, Skeleton, Switch } from "@/components/ui/misc";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog } from "@/components/ui/dialog";
+import { useConfirm } from "@/components/ui/confirm";
 
 const RULE_KINDS: Record<PricingRule["kind"], string> = {
   fixed_fee: "Fast avgift", minimum_charge: "Minimidebitering", discount_percent: "Rabatt (%)", surcharge_percent: "Tillägg (%)", note: "Notering",
@@ -65,6 +66,7 @@ function ServiceDialog({ service, open, onOpenChange }: { service: Partial<Servi
 }
 
 function ServicesTab({ admin }: { admin: boolean }) {
+  const ask = useConfirm();
   const services = useServices();
   const invalidate = useInvalidate();
   const [edit, setEdit] = useState<Partial<Service> | null>(null);
@@ -90,7 +92,7 @@ function ServicesTab({ admin }: { admin: boolean }) {
                     <td className="px-4 py-3"><Switch label="Aktiv" disabled={!admin} checked={s.active} onCheckedChange={async (v) => { await supabase.from("services").update({ active: v }).eq("id", s.id); invalidate("services"); }} /></td>
                     <td className="px-4 py-3 text-right">{admin && <div className="flex justify-end gap-1">
                       <Button size="icon" variant="ghost" aria-label="Redigera" onClick={() => setEdit(s)}><Pencil /></Button>
-                      <Button size="icon" variant="ghost" aria-label="Ta bort" onClick={async () => { if (!confirm(`Ta bort ${s.name}?`)) return; const { error } = await supabase.from("services").delete().eq("id", s.id); if (error) toast.error(errorMessage(error)); invalidate("services"); }}><Trash2 /></Button>
+                      <Button size="icon" variant="ghost" aria-label="Ta bort" onClick={async () => { if (!(await ask({ title: `Ta bort ${s.name}?`, description: "Tjänsten tas bort från katalogen. Befintliga offerter påverkas inte.", confirmLabel: "Ta bort" }))) return; const { error } = await supabase.from("services").delete().eq("id", s.id); if (error) toast.error(errorMessage(error)); invalidate("services"); }}><Trash2 /></Button>
                     </div>}</td>
                   </tr>
                 ))}
