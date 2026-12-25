@@ -9,6 +9,7 @@ import "@fontsource/jetbrains-mono/500.css";
 import "./index.css";
 import { App } from "./App";
 import { AuthProvider } from "./hooks/useAuth";
+import { ConfirmProvider } from "./components/ui/confirm";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 20_000, retry: 1, refetchOnWindowFocus: false } },
@@ -19,7 +20,7 @@ createRoot(document.getElementById("root")!).render(
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <AuthProvider>
-          <App />
+          <ConfirmProvider><App /></ConfirmProvider>
           <Toaster position="bottom-right" richColors closeButton toastOptions={{ className: "!rounded-xl !font-sans" }} />
         </AuthProvider>
       </BrowserRouter>

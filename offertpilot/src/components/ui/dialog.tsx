@@ -24,7 +24,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
             </div>
             <D.Close className="rounded-lg p-1 text-muted-foreground transition hover:bg-accent hover:text-foreground" aria-label="Stäng"><X className="size-4" /></D.Close>
           </div>
-          <div className="overflow-y-auto p-5">{children}</div>
+          {children != null && children !== false && <div className="overflow-y-auto p-5">{children}</div>}
           {footer && <div className="flex flex-wrap justify-end gap-2 border-t p-4">{footer}</div>}
         </D.Content>
       </D.Portal>

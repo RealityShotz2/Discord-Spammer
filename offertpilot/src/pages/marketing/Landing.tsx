@@ -215,7 +215,7 @@ export default function Landing() {
           <div>
             <p className="reveal font-mono text-[11px] uppercase tracking-[0.14em] text-indigo-300">Vanliga frågor</p>
             <h2 className="reveal mt-4 text-3xl font-semibold tracking-tight sm:text-[44px] sm:leading-[1.08]" style={{ "--d": "80ms" } as React.CSSProperties}>Bra att veta</h2>
-            <p className="reveal mt-4 max-w-sm text-white/50" style={{ "--d": "160ms" } as React.CSSProperties}>Hittar du inte svaret? Mejla oss på <a href="mailto:hej@offertfabriken.se" className="text-white underline-offset-4 hover:underline">hej@offertfabriken.se</a>.</p>
+            <p className="reveal mt-4 max-w-sm text-white/50" style={{ "--d": "160ms" } as React.CSSProperties}>Hittar du inte svaret? Mejla oss på <a href="mailto:gabriel@offertfabriken.se" className="text-white underline-offset-4 hover:underline">gabriel@offertfabriken.se</a>.</p>
           </div>
           <div className="reveal border-t border-white/10" style={{ "--d": "120ms" } as React.CSSProperties}>{FAQ.map(([q, a]) => <FaqItem key={q} q={q} a={a} />)}</div>
         </div>
@@ -240,7 +240,7 @@ export default function Landing() {
           <div className="grid grid-cols-2 gap-10 text-sm sm:grid-cols-3">
             <div className="space-y-3"><p className="font-mono text-[11px] uppercase tracking-[0.14em] text-white/30">Produkt</p><a href="#sa-fungerar-det" className="block text-white/60 hover:text-white">Så fungerar det</a><a href="#priser" className="block text-white/60 hover:text-white">Priser</a><Link to="/logga-in" className="block text-white/60 hover:text-white">Logga in</Link></div>
             <div className="space-y-3"><p className="font-mono text-[11px] uppercase tracking-[0.14em] text-white/30">Juridik</p><Link to="/integritet" className="block text-white/60 hover:text-white">Integritetspolicy</Link><Link to="/villkor" className="block text-white/60 hover:text-white">Användarvillkor</Link></div>
-            <div className="space-y-3"><p className="font-mono text-[11px] uppercase tracking-[0.14em] text-white/30">Kontakt</p><a href="mailto:hej@offertfabriken.se" className="flex items-center gap-2 text-white/60 hover:text-white"><Mail className="size-3.5" />hej@offertfabriken.se</a><p className="text-white/40">Sverige</p></div>
+            <div className="space-y-3"><p className="font-mono text-[11px] uppercase tracking-[0.14em] text-white/30">Kontakt</p><a href="mailto:gabriel@offertfabriken.se" className="flex items-center gap-2 text-white/60 hover:text-white"><Mail className="size-3.5" />gabriel@offertfabriken.se</a><p className="text-white/40">Sverige</p></div>
           </div>
         </div>
         <p className="mx-auto mt-12 max-w-[1240px] font-mono text-[11px] text-white/25">© {new Date().getFullYear()} Offertfabriken</p>

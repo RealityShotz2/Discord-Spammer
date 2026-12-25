@@ -18,9 +18,10 @@ import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { Badge, PageHeader, Skeleton, Switch } from "@/components/ui/misc";
 import { Dialog } from "@/components/ui/dialog";
 import { passwordValid } from "../auth/AuthLayout";
+import { useConfirm } from "@/components/ui/confirm";
 
 const TABS = [
-  ["foretag", "Företag"], ["team", "Team"], ["ai", "AI-beteende"], ["offert", "Offert & priser"], ["uppfoljning", "Uppföljning"],
+  ["foretag", "Företag"], ["team", "Team"], ["ai", "AI-beteende"], ["offert", "Offert & priser"], ["order", "Order & kundportal"], ["uppfoljning", "Uppföljning"],
   ["epost", "E-post"], ["aviseringar", "Aviseringar"], ["sakerhet", "Säkerhet & data"], ["fakturering", "Fakturering"],
 ] as const;
 
@@ -107,6 +108,7 @@ function CompanyTab() {
 }
 
 function TeamTab() {
+  const ask = useConfirm();
   const { org, isAdmin, usage } = useOrg();
   const { user } = useAuth();
   const [email, setEmail] = useState("");
@@ -149,7 +151,7 @@ function TeamTab() {
                     <Select aria-label="Roll" value={m.role} onChange={(e) => act("set_member_role", { org: org!.id, member_user: m.user_id, new_role: e.target.value }, "Rollen är ändrad")} className="h-9 w-40 text-[13px]">
                       <option value="admin">Administratör</option><option value="employee">Medarbetare</option>
                     </Select>
-                    <Button size="icon" variant="ghost" aria-label="Ta bort" onClick={() => confirm("Ta bort medlemmen?") && act("remove_member", { org: org!.id, member_user: m.user_id }, "Medlemmen är borttagen")}><Trash2 /></Button>
+                    <Button size="icon" variant="ghost" aria-label="Ta bort" onClick={async () => (await ask({ title: "Ta bort medlemmen?", description: `${m.email ?? "Användaren"} förlorar åtkomsten till företaget direkt.`, confirmLabel: "Ta bort" })) && act("remove_member", { org: org!.id, member_user: m.user_id }, "Medlemmen är borttagen")}><Trash2 /></Button>
                   </>
                 ) : <Badge tone={m.role === "admin" ? "brand" : "neutral"}>{m.role === "admin" ? "Administratör" : "Medarbetare"}</Badge>}
               </div>
@@ -225,6 +227,33 @@ function QuoteTab() {
   );
 }
 
+function OrderTab() {
+  const { s, setS, save, busy, isAdmin } = useSettingsForm();
+  if (!s) return <Skeleton className="h-64" />;
+  return (
+    <div className="space-y-6">
+      {!isAdmin && <AdminOnly />}
+      <Section title="Order och avtalskunder" description="Gäller beställningar, återkommande order och påminnelser. Din tjänstekatalog och offertflödet påverkas inte."
+        footer={isAdmin && <Button variant="brand" loading={busy} onClick={() => {
+          if (!/^[A-Z0-9-]{1,12}$/.test(s.order_number_prefix)) return toast.error("Prefixet får bara innehålla versaler, siffror och bindestreck (max 12)");
+          save(["order_number_prefix", "inactive_customer_days", "recurring_reminder_days"]);
+        }}>Spara</Button>}>
+        <fieldset disabled={!isAdmin} className="grid gap-4 sm:grid-cols-2">
+          <Field label="Prefix för ordernummer" hint="T.ex. ORD → ORD-1001"><Input value={s.order_number_prefix} onChange={(e) => setS({ ...s, order_number_prefix: e.target.value.toUpperCase() })} /></Field>
+          <Field label="Kund räknas som inaktiv efter (dagar)" hint="Utan order. Du får en påminnelse att höra av dig."><Input type="number" min={7} max={365} value={s.inactive_customer_days} onChange={(e) => setS({ ...s, inactive_customer_days: Number(e.target.value) })} /></Field>
+          <Field label="Påminn om återkommande order (dagar innan)"><Input type="number" min={0} max={14} value={s.recurring_reminder_days} onChange={(e) => setS({ ...s, recurring_reminder_days: Number(e.target.value) })} /></Field>
+        </fieldset>
+      </Section>
+      <Section title="Kundportal" description="Låt avtalskunder logga in, se sina avtalade priser, lägga och upprepa beställningar och ladda ner orderbekräftelser. Kunder ser aldrig interna anteckningar eller andra kunders data.">
+        <div className="flex items-center justify-between gap-4 rounded-xl border bg-muted/30 p-4">
+          <div><p className="text-sm font-medium">Aktivera kundportalen</p><p className="text-xs text-muted-foreground">Bjud sedan in kontaktpersoner från fliken Kundportal på respektive kund. Portalen finns på {window.location.origin}/portal.</p></div>
+          <Switch label="Aktivera kundportalen" checked={s.portal_enabled} disabled={!isAdmin || busy} onCheckedChange={(v) => { s.portal_enabled = v; setS({ ...s, portal_enabled: v }); save(["portal_enabled"]); }} />
+        </div>
+      </Section>
+    </div>
+  );
+}
+
 function FollowUpTab() {
   const { s, setS, save, busy, isAdmin } = useSettingsForm();
   const [days, setDays] = useState("");
@@ -279,6 +308,7 @@ function NotificationsTab() {
   const n = s.notifications;
   const rows: [keyof typeof n, string, string][] = [
     ["new_lead_email", "Ny förfrågan", "E-post till företagets adress när en förfrågan kommer via formuläret"],
+    ["portal_order_email", "Ny beställning i kundportalen", "E-post till företagets adress när en kund lägger en beställning i portalen"],
     ["quote_response_email", "Kundsvar på offert", "När en kund accepterar eller avböjer (kommer snart)"],
     ["daily_digest", "Daglig sammanfattning", "Översikt över leads och uppföljningar (kommer snart)"],
   ];
@@ -288,7 +318,7 @@ function NotificationsTab() {
         {rows.map(([k, title, desc]) => (
           <div key={k} className="flex items-center justify-between gap-4 py-3.5 first:pt-0 last:pb-0">
             <div><p className="text-sm font-medium">{title}</p><p className="text-xs text-muted-foreground">{desc}</p></div>
-            <Switch label={title} disabled={!isAdmin} checked={!!n[k]} onCheckedChange={(v) => setS({ ...s, notifications: { ...n, [k]: v } })} />
+            <Switch label={title} disabled={!isAdmin} checked={k === "portal_order_email" ? n[k] !== false : !!n[k]} onCheckedChange={(v) => setS({ ...s, notifications: { ...n, [k]: v } })} />
           </div>
         ))}
       </div>
@@ -412,7 +442,7 @@ export default function Settings() {
   const { tab = "foretag" } = useParams();
   const navigate = useNavigate();
   const content: Record<string, ReactNode> = {
-    foretag: <CompanyTab />, team: <TeamTab />, ai: <AiTab />, offert: <QuoteTab />, uppfoljning: <FollowUpTab />,
+    foretag: <CompanyTab />, team: <TeamTab />, ai: <AiTab />, offert: <QuoteTab />, order: <OrderTab />, uppfoljning: <FollowUpTab />,
     epost: <EmailTab />, aviseringar: <NotificationsTab />, sakerhet: <SecurityTab />, fakturering: <BillingTab />,
   };
   return (
